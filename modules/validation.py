@@ -861,6 +861,7 @@ def validate_m_giraffe(args):
     its samples are counted to determine the array job size.
     '''
     validate_program_dir(args, "vgDir", "vg", "--vg")
+    validate_conda_env(args)
     validate_giraffe_index(args, GIRAFFE_MAP_FILES)
     
     # Validate reads and count samples

@@ -224,6 +224,7 @@ VALIDATION_ERRORS = [
     (["map", "giraffe", "-i", "{cactus}/fd.gbz"], "-g ../cactus_graph/fd.gbz --vcf ../cactus_graph/fd.wave.vcf.gz'"),
     (["map", "giraffe", "-i", "{gbz}"], "-g ../graph.gbz --vcf <VCF>'"),
     (["map", "giraffe", "--vg", "{unpaired}"], "vg not found in --vg"),
+    (["map", "giraffe", "--conda", ""], "--conda '' must be non-empty"),
     (["map", "index", "giraffe", "-g", "{genome}.missing"], "Pangenome GBZ file"),
     (["map", "index", "giraffe", "--refsample", "a b"], "must not contain whitespace or '#'"),
     (["map", "index", "giraffe", "--conda", "a b"], "--conda 'a b' must be non-empty"),

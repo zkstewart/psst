@@ -38,7 +38,7 @@ def pangenome(tmp_path_factory):
         sim.simulate_paired_reads(rng, progenyHaplotypes, str(base / "reads" / sample), coverage=15)
 
     vgDir = tool_dir("vg")
-    binDir = base / "bin" # conda stubbed out for the index job
+    binDir = base / "bin" # conda stubbed out for the index and mapping jobs
     binDir.mkdir()
     os.symlink(os.path.join(STUBS_DIR, "cactus", "conda"), binDir / "conda")
     env = dict(os.environ)
@@ -48,7 +48,7 @@ def pangenome(tmp_path_factory):
     run_job(str(base / "giraffe_index.sh"), str(base), env=env)
     run_psst(["map", "giraffe", "-i", "index", "-d", str(base / "reads"), "--vg", vgDir, "--cpus", "2",
               "--sort-mem", "500M"], base)
-    run_array_job(str(base / "map_giraffe.sh"), str(base))
+    run_array_job(str(base / "map_giraffe.sh"), str(base), env=env)
     run_psst(["call", "giraffe", "-i", "index", "-b", "mapped", "--chunks", "2"], base)
     run_array_job(str(base / "call_giraffe.sh"), str(base))
     run_job(str(base / "call_giraffe_concat.sh"), str(base))

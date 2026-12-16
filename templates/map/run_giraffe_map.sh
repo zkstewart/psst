@@ -1,6 +1,7 @@
 ####
 
-# Specify the vg executable location
+# Specify the conda environment containing samtools, and the vg executable location
+CONDAENV=@@condaEnv@@
 VGDIR=@@vgDir@@
 
 # Specify the index directory created by 'psst map index giraffe'
@@ -21,6 +22,7 @@ SORTMEM=@@sortMem@@ # memory per samtools sort thread
 
 ####
 
+conda activate ${CONDAENV}
 set -eo pipefail
 shopt -s nullglob
 

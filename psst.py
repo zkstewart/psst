@@ -1370,6 +1370,11 @@ def main():
                                 help="""Optionally, specify the memory per samtools sort thread, which
                                 multiplied by --cpus should be well below --mem; default == '%(default)s'""",
                                 default="2G")
+    mgiraffeparser.add_argument("--conda", dest="condaEnv",
+                                required=False,
+                                help="""Optionally, specify the conda environment containing samtools;
+                                default == '%(default)s'""",
+                                default=CACTUS_CONDA_ENV)
     mgiraffeparser.add_argument("--vg", dest="vgDir",
                                 required=False,
                                 action=UserSet,

@@ -209,6 +209,7 @@ def map_giraffe(args):
         args -- an argparse.Namespace containing validated "map giraffe" arguments.
     '''
     finalise_job(args, "map/run_giraffe_map.sh", {
+        "condaEnv": args.condaEnv,
         "vgDir": args.vgDir,
         "indexDir": args.indexDir,
         "readsDir": args.readsDir,
