@@ -281,8 +281,7 @@ def validate_pg_create(args):
     
     # Validate cactus parameters, giving Toil a memory limit since it would otherwise
     # size itself from the whole node
-    if re.match(r"^\S+$", args.condaEnv) == None:
-        raise FormatError(f"--conda '{args.condaEnv}' must be non-empty and not contain whitespace")
+    validate_conda_env(args)
     args.walltime = validate_pbs_resources(args.cpus, args.mem, args.walltime) # validates --mem early
     args.maxMemory = f"{int(parse_mem_gb(args.mem))}G"
 
@@ -663,8 +662,7 @@ def validate_h_contacts(args):
         raise ValueError("--outdir must be given a non-empty value")
     if args.mapq < 0:
         raise ValueError("--mapq must be >= 0")
-    if re.match(r"^\S+$", args.condaEnv) == None:
-        raise FormatError(f"--conda '{args.condaEnv}' must be non-empty and not contain whitespace")
+    validate_conda_env(args)
     validate_sort_mem(args.sortMem)
     
     # 3D-DNA's juicebox_tools.sh requests a fixed 48 GB Java heap
@@ -842,6 +840,7 @@ def validate_m_index_giraffe(args):
     validate_program_dir(args, "vgDir", "vg", "--vg")
     validate_input_file(args, "gbz", "-g", "Pangenome GBZ file")
     validate_input_file(args, "vcf", "--vcf", "Pangenome VCF file")
+    validate_conda_env(args)
     if args.refSample != "" and re.match(r"^[^\s#]+$", args.refSample) == None:
         raise FormatError(f"--refsample '{args.refSample}' must not contain whitespace or '#'")
     
@@ -1048,6 +1047,16 @@ def validate_bams(args):
               f"samples by file name (e.g., {noRG[0]})")
     return set(sampleFiles)
 
+def validate_conda_env(args):
+    '''
+    Validation for the --conda environment name of modes which activate one.
+    
+    Parameters:
+        args -- an argparse.Namespace containing args.condaEnv.
+    '''
+    if re.match(r"^\S+$", args.condaEnv) == None:
+        raise FormatError(f"--conda '{args.condaEnv}' must be non-empty and not contain whitespace")
+
 def validate_giraffe_index(args, requiredFiles):
     '''
     Validation for the index directory of giraffe modes. If given, it must contain the
@@ -1064,8 +1073,38 @@ def validate_giraffe_index(args, requiredFiles):
     if missing != [] and args.afterok:
         print(f"WARNING: giraffe index (-i {args.indexDir}) is incomplete; the --afterok job(s) must create it")
     elif missing != []:
+        suggestion = suggest_giraffe_index_command(args.indexDir)
+        if suggestion != None:
+            raise FileNotFoundError(f"-i {args.indexDir} is a pangenome graph, not a giraffe index; " +
+                                    f"create an index from it with '{suggestion}', then give that index with -i")
         raise FileNotFoundError(f"giraffe index (-i {args.indexDir}) is missing {', '.join(missing)}; " +
                                 "create it with 'psst map index giraffe'")
+
+def suggest_giraffe_index_command(location):
+    '''
+    Suggests a "map index giraffe" command for a location given as a giraffe index which is
+    instead a pangenome graph GBZ file, or a directory of them (e.g., "pangenome create"'s
+    cactus output), choosing its filtered graph ('.d2.gbz') if present and the matching VCF,
+    preferring the vcfwave-realigned '.wave.vcf.gz'.
+
+    Parameters:
+        location -- a string of the location given as a giraffe index.
+    Returns:
+        suggestion -- a string of the suggested command, or None if location has no GBZ file.
+    '''
+    if os.path.isfile(location) and location.endswith(".gbz"):
+        gbz = location
+    elif os.path.isdir(location):
+        gbzFiles = sorted(glob.glob(os.path.join(location, "*.gbz")))
+        if gbzFiles == []:
+            return None
+        gbz = next(( f for f in gbzFiles if f.endswith(".d2.gbz") ), gbzFiles[0])
+    else:
+        return None
+    prefix = re.sub(r"(\.d2|\.clip|\.full)?\.gbz$", "", gbz)
+    vcf = next(( f for f in [prefix + ".wave.vcf.gz", prefix + ".vcf.gz"] if os.path.isfile(f) ), "<VCF>")
+    return f"psst map index giraffe -g {os.path.relpath(gbz)} --vcf " + \
+           (vcf if vcf == "<VCF>" else os.path.relpath(vcf))
 
 def validate_c(args):
     '''
@@ -1284,8 +1323,7 @@ def validate_qc_library_trim(args):
         raise ValueError("--trimq must be >= 0")
     if args.minLength < 1:
         raise ValueError("--minlen must be >= 1")
-    if re.match(r"^\S+$", args.condaEnv) == None:
-        raise FormatError(f"--conda '{args.condaEnv}' must be non-empty and not contain whitespace")
+    validate_conda_env(args)
     
     # Give bbduk's Java heap most of --mem, since it otherwise sizes it from the whole node
     args.walltime = validate_pbs_resources(args.cpus, args.mem, args.walltime) # validates --mem early
@@ -1338,8 +1376,7 @@ def validate_qc_library_kraken2(args):
         print(f"Found {len(samples)} {'single-end' if args.singleEnd else 'paired'} sample(s) to classify")
     validate_program_dir(args, "db", "hash.k2d", "--db")
     validate_program_dir(args, "varScriptDir", os.path.join("kraken", "kreport_reformat.py"), "--varscripts")
-    if re.match(r"^\S+$", args.condaEnv) == None:
-        raise FormatError(f"--conda '{args.condaEnv}' must be non-empty and not contain whitespace")
+    validate_conda_env(args)
     
     # Validate the output directory and the prefix of the combined tables written there
     if args.outputDir == "":
@@ -1406,8 +1443,7 @@ def validate_qc_library_smudgeplot(args):
     if samples != None:
         args.numSamples = len(samples)
         print(f"Found {args.numSamples} {'single-end' if args.singleEnd else 'paired'} sample(s) to analyse")
-    if re.match(r"^\S+$", args.condaEnv) == None:
-        raise FormatError(f"--conda '{args.condaEnv}' must be non-empty and not contain whitespace")
+    validate_conda_env(args)
     
     # Validate the error threshold, or the values it is estimated from
     if args.errorThreshold != None:

@@ -1,6 +1,8 @@
 ####
 
-# Specify the vg executable location
+# Specify the conda environment containing samtools, bcftools, bgzip and tabix, and the
+# vg executable location
+CONDAENV=@@condaEnv@@
 VGDIR=@@vgDir@@
 
 # Specify the pangenome graph to map to (e.g., cactus-pangenome's .d2.gbz) and the VCF of
@@ -21,6 +23,7 @@ SORTMEM=@@sortMem@@ # memory for bcftools sort
 
 ####
 
+conda activate ${CONDAENV}
 set -eo pipefail
 
 # STEP 1: Refuse to overwrite an existing index

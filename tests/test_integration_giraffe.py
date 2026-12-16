@@ -7,7 +7,7 @@ import gzip, json, os, random, subprocess
 import pytest
 
 import sim
-from conftest import run_psst, run_job, run_array_job, require_tools, tool_dir
+from conftest import STUBS_DIR, run_psst, run_job, run_array_job, require_tools, tool_dir
 
 pytestmark = pytest.mark.integration
 
@@ -38,9 +38,14 @@ def pangenome(tmp_path_factory):
         sim.simulate_paired_reads(rng, progenyHaplotypes, str(base / "reads" / sample), coverage=15)
 
     vgDir = tool_dir("vg")
+    binDir = base / "bin" # conda stubbed out for the index job
+    binDir.mkdir()
+    os.symlink(os.path.join(STUBS_DIR, "cactus", "conda"), binDir / "conda")
+    env = dict(os.environ)
+    env["PATH"] = f"{binDir}{os.pathsep}{env['PATH']}"
     run_psst(["map", "index", "giraffe", "-g", str(base / "pangenome.gbz"), "--vcf", str(base / "pangenome.vcf.gz"),
               "-o", "index", "--vg", vgDir, "--cpus", "2", "--sort-mem", "500M"], base)
-    run_job(str(base / "giraffe_index.sh"), str(base))
+    run_job(str(base / "giraffe_index.sh"), str(base), env=env)
     run_psst(["map", "giraffe", "-i", "index", "-d", str(base / "reads"), "--vg", vgDir, "--cpus", "2",
               "--sort-mem", "500M"], base)
     run_array_job(str(base / "map_giraffe.sh"), str(base))

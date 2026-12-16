@@ -1593,6 +1593,11 @@ def main():
                                      help="""Optionally, specify the memory for bcftools sort, which should
                                      be well below --mem; default == '%(default)s'""",
                                      default="4G")
+    mindexgiraffeparser.add_argument("--conda", dest="condaEnv",
+                                     required=False,
+                                     help="""Optionally, specify the conda environment containing samtools,
+                                     bcftools, bgzip and tabix; default == '%(default)s'""",
+                                     default=CACTUS_CONDA_ENV)
     mindexgiraffeparser.add_argument("--vg", dest="vgDir",
                                      required=False,
                                      action=UserSet,

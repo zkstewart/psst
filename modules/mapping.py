@@ -187,6 +187,7 @@ def map_index_giraffe(args):
         args -- an argparse.Namespace containing validated "map index giraffe" arguments.
     '''
     finalise_job(args, "map/run_giraffe_index.sh", {
+        "condaEnv": args.condaEnv,
         "vgDir": args.vgDir,
         "gbz": args.gbz,
         "vcf": args.vcf,

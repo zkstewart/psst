@@ -49,7 +49,7 @@ def pangenome(tmp_path_factory):
     run_psst(["pangenome", "create", "-i", *genomeFiles, "-p", "pg",
               "--binaries", "local", "--cpus", "4", "--mem", "8G"], base)
     run_job(str(base / "pangenome.sh"), str(base), env=env)
-    return { "base": base, "graph": base / "cactus_output" / "graph", "records": records }
+    return { "base": base, "graph": base / "cactus_output" / "graph", "records": records, "env": env }
 
 def bcftools(*args):
     return subprocess.run(["bcftools", *args], check=True, capture_output=True, text=True).stdout
@@ -93,6 +93,6 @@ def test_giraffe_index_of_graph(pangenome):
     base, graph = pangenome["base"], pangenome["graph"]
     run_psst(["map", "index", "giraffe", "-g", str(graph / "pg.d2.gbz"), "--vcf", str(graph / "pg.vcf.gz"),
               "-o", "index", "--vg", tool_dir("vg"), "--cpus", "2", "--sort-mem", "500M"], base)
-    run_job(str(base / "giraffe_index.sh"), str(base))
+    run_job(str(base / "giraffe_index.sh"), str(base), env=pangenome["env"]) # with conda stubbed out
     assert "Reference sample: reference" in open(base / "index" / "index_info.txt").read()
     assert [ l.split()[0] for l in open(base / "index" / "reference.fa.fai") ] == ["reference#0#chr1", "reference#0#chr2"]

@@ -117,6 +117,10 @@ def inputs(tmp_path):
     (files["giraffe"] / "reference.fa.fai").write_text("reference#0#chr1\t4\t6\t4\t5\n")
     with gzip.open(files["giraffe"] / "sites.vcf.gz", "wt") as fileOut:
         fileOut.write("##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tP1\ts1\n")
+    files["cactus"] = tmp_path / "cactus_graph" # a "pangenome create" graph directory, not an index
+    files["cactus"].mkdir()
+    for name in ["fd.gbz", "fd.d2.gbz", "fd.vcf.gz", "fd.d2.vcf.gz", "fd.wave.vcf.gz"]:
+        (files["cactus"] / name).write_text("")
     files["braker"] = tmp_path / "braker_run" # an "assembly braker3" output directory, after a run
     (files["braker"] / "augustus_config").mkdir(parents=True)
     files["phased"] = tmp_path / "phased" # an assembly mode's output directory, after a run
@@ -186,6 +190,7 @@ VALIDATION_ERRORS = [
     (["call", "nanopore", "--hic"], "unrecognized arguments: --hic"),
     (["call", "giraffe", "--hic"], "unrecognized arguments: --hic"),
     (["call", "giraffe", "-i", "{unpaired}"], "is missing reference.fa"),
+    (["call", "giraffe", "-i", "{cactus}"], "-g ../cactus_graph/fd.d2.gbz --vcf ../cactus_graph/fd.wave.vcf.gz'"),
     (["call", "filter", "-i", "{genome}.missing"], "VCF file (-i"),
     (["call", "filter", "-i", "{genome}", "-o", "out.vcf"], "must end with '.vcf.gz'"),
     (["call", "filter", "--max-missing", "1.5"], "--max-missing must be a ratio"),
@@ -215,9 +220,13 @@ VALIDATION_ERRORS = [
     (["map", "short", "-r", "{nofai}"], "run 'bwa index' on it first"),
     (["map", "short", "-d", "{unpaired}"], "has no matching reverse read file"),
     (["map", "giraffe", "-i", "{unpaired}"], "is missing pangenome.gbz"),
+    (["map", "giraffe", "-i", "{cactus}"], "is a pangenome graph, not a giraffe index"),
+    (["map", "giraffe", "-i", "{cactus}/fd.gbz"], "-g ../cactus_graph/fd.gbz --vcf ../cactus_graph/fd.wave.vcf.gz'"),
+    (["map", "giraffe", "-i", "{gbz}"], "-g ../graph.gbz --vcf <VCF>'"),
     (["map", "giraffe", "--vg", "{unpaired}"], "vg not found in --vg"),
     (["map", "index", "giraffe", "-g", "{genome}.missing"], "Pangenome GBZ file"),
     (["map", "index", "giraffe", "--refsample", "a b"], "must not contain whitespace or '#'"),
+    (["map", "index", "giraffe", "--conda", "a b"], "--conda 'a b' must be non-empty"),
     (["map", "index", "giraffe", "-g", "{gbz}", "-o", "{giraffe}"], "already exists"),
     # qc modes
     (["qc", "library", "trim", "-d", "{unpaired}"], "has no matching reverse read file"),
