@@ -266,7 +266,7 @@ VALIDATION_ERRORS = [
     (["qc", "library", "smudgeplot", "--smudgeplot-mem", "8X"], "is not a valid PBS memory value"),
     (["qc", "library", "smudgeplot", "--tabulate-cpus", "0"], "--tabulate-cpus must be >= 1"),
     # sra modes
-    (["sra", "download", "-i", "SRR1", "sample"], "-i 'sample' is not an SRA run accession"),
+    (["sra", "download", "-i", "SRR1", "sample"], "-i 'sample' is not an SRA run, experiment, sample or study accession"),
     (["sra", "download", "-f", "{badsra}"], "Line 2 of -f file"),
     (["sra", "download", "-f", "{sra}.missing"], "Accessions file (-f"),
     (["sra", "download", "-i", "SRR22", "-f", "{sra}"], "Accession(s) SRR22 are given more than once"),
@@ -418,7 +418,7 @@ def test_qc_library_smudgeplot_sizes_job(inputs, tmp_path):
 
 def test_sra_download_sizes_job(inputs, tmp_path):
     result = run_psst(["sra", "download", "-i", "ERR3", "DRR4", "-f", inputs["sra"]], tmp_path)
-    assert "Found 4 accession(s) to download" in result.stdout
+    assert "Found 4 run(s) to download" in result.stdout
     text = open(tmp_path / "sra_download.sh").read()
     assert "#PBS -J 1-4\n" in text and "ACCESSIONS=( ERR3 DRR4 SRR1 SRR22 )\n" in text
     run_psst(["sra", "download", "-i", "SRR5", "--script", "one.sh"], tmp_path) # one accession needs no array

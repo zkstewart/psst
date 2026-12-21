@@ -1936,14 +1936,16 @@ def main():
                                    required=False,
                                    nargs="+",
                                    help="""Optionally, specify one or more SRA run accessions to download
-                                   (e.g., SRR1234567); default == none if -f is given, otherwise left as
-                                   a placeholder""",
+                                   (e.g., SRR1234567), or experiment, sample or study accessions (e.g.,
+                                   SRX1234567, SRS1234567 or SRP123456) whose runs are found with NCBI's
+                                   E-utilities and downloaded; default == none if -f is given, otherwise
+                                   left as a placeholder""",
                                    default=None)
     sradownloadparser.add_argument("-f", "--file", dest="accessionFiles",
                                    required=False,
                                    nargs="+",
-                                   help="""Optionally, specify one or more text files listing SRA run
-                                   accessions to download, one per line, in addition to any given
+                                   help="""Optionally, specify one or more text files listing accessions
+                                   to download (as for -i), one per line, in addition to any given
                                    with -i""",
                                    default=None)
     sradownloadparser.add_argument("--outdir", dest="outputDir",

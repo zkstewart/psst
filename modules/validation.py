@@ -20,6 +20,7 @@ from .mapping import BWA_INDEX_SUFFIXES, GIRAFFE_MAP_FILES, GIRAFFE_CALL_FILES
 from .pangenome import group_haplotypes, name_genomes, parse_seqfile, seqfile_name
 from .config import CONFIG, RPID_REGEX
 from .reads import get_read_files
+from .sra import SRA_CONTAINER_REGEX, resolve_sra_runs
 
 # Note: only values the user explicitly specified (recorded in args.userSet by the
 # UserSet argparse action) are checked to exist; default locations are used unchecked.
@@ -1490,7 +1491,8 @@ def validate_sra_download(args):
     '''
     Validation for arguments used in "sra download" mode. Combines the accessions given
     with -i and listed in -f files into args.accessions (None if neither was given), which
-    sizes the array job.
+    sizes the array job; experiment, sample and study accessions are replaced by their runs,
+    found with NCBI's E-utilities.
     '''
     validate_program_dir(args, "sratoolsDir", os.path.join("bin", "prefetch"), "--sratools")
     
@@ -1498,18 +1500,35 @@ def validate_sra_download(args):
     accessions = None
     if args.accessions != None or args.accessionFiles != None:
         accessions = []
+        description = "an SRA run, experiment, sample or study accession (e.g., SRR1234567 or SRX1234567)"
         for accession in (args.accessions or []):
-            if SRA_ACCESSION_REGEX.match(accession) == None:
-                raise ValueError(f"-i '{accession}' is not an SRA run accession (e.g., SRR1234567)")
+            if SRA_ACCESSION_REGEX.match(accession) == None and SRA_CONTAINER_REGEX.match(accession) == None:
+                raise ValueError(f"-i '{accession}' is not {description}")
             accessions.append(accession)
         for accessionFile in (args.accessionFiles or []):
             if not os.path.isfile(accessionFile):
                 raise FileNotFoundError(f"Accessions file (-f {accessionFile}) does not exist!")
-            accessions += read_sra_accessions(accessionFile, flag="-f")
+            accessions += read_sra_accessions(accessionFile, flag="-f", description=description,
+                                              pattern=re.compile(f"{SRA_ACCESSION_REGEX.pattern}|{SRA_CONTAINER_REGEX.pattern}"))
         duplicates = sorted({ a for a in accessions if accessions.count(a) > 1 })
         if duplicates != []:
             raise ValueError(f"Accession(s) {', '.join(duplicates)} are given more than once")
-        print(f"Found {len(accessions)} accession(s) to download")
+        
+        # Replace experiment, sample and study accessions with their runs, in place
+        containers = [ a for a in accessions if SRA_CONTAINER_REGEX.match(a) != None ]
+        if containers != []:
+            runs = resolve_sra_runs(containers)
+            empty = [ c for c in containers if runs[c] == [] ]
+            if empty != []:
+                raise ValueError(f"No SRA runs were found for {', '.join(empty)}")
+            for c in containers:
+                print(f"{c} has {len(runs[c])} run(s): {', '.join(runs[c])}")
+            accessions = [ run for a in accessions for run in runs.get(a, [a]) ]
+            duplicates = sorted({ a for a in accessions if accessions.count(a) > 1 })
+            if duplicates != []:
+                raise ValueError(f"Run(s) {', '.join(duplicates)} are given more than once, directly or as " +
+                                 "runs of the experiment, sample or study accessions given")
+        print(f"Found {len(accessions)} run(s) to download")
     args.accessions = accessions
     
     # Validate the output directory

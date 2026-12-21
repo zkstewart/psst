@@ -1,6 +1,6 @@
 # Integration test of "sra download", which downloads two small public runs from the SRA
 # (a paired and a single-end run) and checks their reads against the runs' published spot
-# counts. Requires the SRA Toolkit at $PSST_TEST_SRATOOLS (the directory containing
+# counts, and checks that an experiment accession is replaced by its run. Requires the SRA Toolkit at $PSST_TEST_SRATOOLS (the directory containing
 # bin/prefetch), or else with prefetch on PATH, and access to NCBI.
 
 import gzip, os, shutil, socket
@@ -52,3 +52,8 @@ def test_sra_download(downloaded):
                 lines = fileIn.read().splitlines()
             assert len(lines) == 4 * spots
             assert lines[0].startswith(f"@{accession}.1 ") and lines[2].startswith("+")
+
+def test_sra_download_resolves_experiments(downloaded, tmp_path):
+    result = run_psst(["sra", "download", "-i", "SRX14126906", "SRR1553607", "--sratools", sratools_dir()], tmp_path)
+    assert "SRX14126906 has 1 run(s): SRR17970561" in result.stdout
+    assert "ACCESSIONS=( SRR17970561 SRR1553607 )\n" in open(tmp_path / "sra_download.sh").read()

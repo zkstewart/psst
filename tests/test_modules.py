@@ -1,6 +1,7 @@
 # Tests of psst's helper functions.
 
-import gzip, os, sys
+import argparse, gzip, os, sys
+import xml.etree.ElementTree as ET
 
 import pytest
 
@@ -11,7 +12,8 @@ from modules.mapping import get_array_size
 from modules.pangenome import group_haplotypes, name_genomes, parse_seqfile, seqfile_name
 from modules.pbs import fill_template, format_pbs_header, q
 from modules.reads import get_read_files
-from modules.validation import parse_mem_gb
+from modules.validation import parse_mem_gb, validate_sra_download
+import modules.sra, modules.validation
 
 def touch(directory, *names):
     for name in names:
@@ -181,3 +183,42 @@ def test_check_rnaseq_ids(ids, message):
     else:
         with pytest.raises(ValueError, match=message):
             check_rnaseq_ids(ids)
+
+RUNINFO = """<SraRunInfo>
+<Row><Run>SRR11</Run><Experiment>SRX1</Experiment><Sample>SRS1</Sample><SRAStudy>SRP1</SRAStudy></Row>
+<Row><Run>SRR12</Run><Experiment>SRX1</Experiment><Sample>SRS1</Sample><SRAStudy>SRP1</SRAStudy></Row>
+<Row><Run>SRR21</Run><Experiment>SRX2</Experiment><Sample>SRS2</Sample><SRAStudy>SRP1</SRAStudy></Row>
+</SraRunInfo>"""
+
+def test_resolve_sra_runs(monkeypatch):
+    queries = []
+    def fake_eutils(endpoint, params):
+        queries.append((endpoint, params))
+        if endpoint == "esearch.fcgi":
+            return ET.fromstring("<eSearchResult><Count>3</Count><QueryKey>1</QueryKey><WebEnv>W</WebEnv></eSearchResult>")
+        return ET.fromstring(RUNINFO)
+    monkeypatch.setattr(modules.sra, "eutils", fake_eutils)
+    assert modules.sra.resolve_sra_runs(["SRX1", "SRP1", "ERS9"]) == {
+        "SRX1": ["SRR11", "SRR12"], "SRP1": ["SRR11", "SRR12", "SRR21"], "ERS9": []}
+    assert queries[0][1]["term"] == "SRX1[Accession] OR SRP1[Accession] OR ERS9[Accession]" # one search for all
+    assert queries[1][1]["WebEnv"] == "W" and queries[1][1]["rettype"] == "runinfo"
+
+def test_resolve_sra_runs_unreachable(monkeypatch):
+    monkeypatch.setattr(modules.sra, "EUTILS_URL", "http://127.0.0.1:9") # nothing listens on the discard port
+    with pytest.raises(ConnectionError, match="give their run accessions"):
+        modules.sra.resolve_sra_runs(["SRX1"])
+
+def test_validate_sra_download_expands_runs(monkeypatch, tmp_path):
+    runs = { "SRX1": ["SRR11", "SRR12"], "SRS2": ["SRR21"], "ERP3": [] }
+    monkeypatch.setattr(modules.validation, "resolve_sra_runs", lambda containers: { c: runs[c] for c in containers })
+    (tmp_path / "accessions.txt").write_text("SRS2\nSRR5\n")
+    def validate(accessions):
+        args = argparse.Namespace(accessions=accessions, accessionFiles=[str(tmp_path / "accessions.txt")],
+                                  sratoolsDir="", outputDir="out", userSet=set())
+        validate_sra_download(args)
+        return args.accessions
+    assert validate(["SRR4", "SRX1"]) == ["SRR4", "SRR11", "SRR12", "SRR21", "SRR5"] # runs replace them in place
+    with pytest.raises(ValueError, match="No SRA runs were found for ERP3"):
+        validate(["ERP3"])
+    with pytest.raises(ValueError, match="Run\\(s\\) SRR12 are given more than once, directly or as runs"):
+        validate(["SRR12", "SRX1"])

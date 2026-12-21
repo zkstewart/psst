@@ -112,13 +112,17 @@ def braker_prefix(genomeFile):
     name = MASKED_REGEX.sub("", os.path.basename(genomeFile))
     return MASKED_REGEX.sub("", genome_name(name))
 
-def read_sra_accessions(sraFile, flag="--sra"):
+def read_sra_accessions(sraFile, flag="--sra", pattern=SRA_ACCESSION_REGEX, description="an SRA run accession (e.g., SRR1234567)"):
     '''
     Parameters:
         sraFile -- a string of a text file listing SRA accessions, one per line; blank lines
                    are ignored.
         flag -- OPTIONAL; a string of the argument flag the file was given with, for errors;
                 default == '--sra'.
+        pattern -- OPTIONAL; a compiled regex which each accession must match; default ==
+                   SRA_ACCESSION_REGEX (run accessions).
+        description -- OPTIONAL; a string describing the accessions pattern matches, for
+                       errors; default == 'an SRA run accession (e.g., SRR1234567)'.
     Returns:
         accessions -- a list of the accession strings, in file order.
     '''
@@ -128,9 +132,8 @@ def read_sra_accessions(sraFile, flag="--sra"):
             line = line.strip()
             if line == "":
                 continue
-            if SRA_ACCESSION_REGEX.match(line) == None:
-                raise ValueError(f"Line {lineNum} of {flag} file {sraFile} ('{line}') is not an SRA run " +
-                                 "accession (e.g., SRR1234567)")
+            if pattern.match(line) == None:
+                raise ValueError(f"Line {lineNum} of {flag} file {sraFile} ('{line}') is not {description}")
             accessions.append(line)
     if accessions == []:
         raise ValueError(f"{flag} file {sraFile} lists no SRA accessions")
