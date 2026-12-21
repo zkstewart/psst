@@ -1,0 +1,23 @@
+#!/bin/bash
+# A stand-in for the SRA Toolkit's fasterq-dump, which records its arguments (one call per
+# line, separated by '|') in $STUB_DIR/fasterq-dump.log and writes the reads of the run
+# directory (its last argument) to --outdir as fasterq-dump --split-files does: as
+# <accession>_1.fastq and <accession>_2.fastq, or <accession>.fastq if $STUB_SINGLE is set.
+# Each file holds one read naming the file. If $STUB_FAIL is set, it fails after writing
+# the first file, as an interrupted run would.
+set -e
+( IFS="|"; echo "$*" ) >> "${STUB_DIR}/fasterq-dump.log"
+while (( $# > 1 )); do
+    case $1 in
+        --outdir) OUTDIR=$2; shift 2 ;;
+        --temp) mkdir -p "$2"; shift 2 ;;
+        *) shift ;;
+    esac
+done
+[[ -f $1/$(basename "$1").sra ]] # the run must have been downloaded
+ACC=$(basename "$1")
+if [[ -n ${STUB_SINGLE} ]]; then NAMES=( "${ACC}" ); else NAMES=( "${ACC}_1" "${ACC}_2" ); fi
+for NAME in "${NAMES[@]}"; do
+    printf "@%s\nACGT\n+\nIIII\n" "${NAME}" > "${OUTDIR}/${NAME}.fastq"
+    [[ -z ${STUB_FAIL} ]]
+done

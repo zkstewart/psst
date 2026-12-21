@@ -13,7 +13,7 @@
 
 import glob, os, re, shutil
 
-from .assembly import BRAKER_READS_SUFFIX_REGEX, RNASEQ_ID_REGEX, braker_prefix, check_rnaseq_ids, read_sra_accessions
+from .assembly import BRAKER_READS_SUFFIX_REGEX, RNASEQ_ID_REGEX, SRA_ACCESSION_REGEX, braker_prefix, check_rnaseq_ids, read_sra_accessions
 from .basecalling import DORADO_SCRIPTS
 from .calling import BAM_INDEX_SUFFIXES, get_bam_samples, get_vcf_samples
 from .mapping import BWA_INDEX_SUFFIXES, GIRAFFE_MAP_FILES, GIRAFFE_CALL_FILES
@@ -1479,3 +1479,39 @@ def validate_qc_library_smudgeplot(args):
         "smudgeplot": validate_new_script(f"{args.jobName}.sh", "--name"),
         "tabulate": validate_new_script(f"{args.jobName}_tabulate.sh", "--name")
     }
+
+def validate_sra(args):
+    '''
+    Validation for arguments common to all "sra" mode commands.
+    '''
+    pass # no specific validation needed for this mode
+
+def validate_sra_download(args):
+    '''
+    Validation for arguments used in "sra download" mode. Combines the accessions given
+    with -i and listed in -f files into args.accessions (None if neither was given), which
+    sizes the array job.
+    '''
+    validate_program_dir(args, "sratoolsDir", os.path.join("bin", "prefetch"), "--sratools")
+    
+    # Combine and validate the accessions
+    accessions = None
+    if args.accessions != None or args.accessionFiles != None:
+        accessions = []
+        for accession in (args.accessions or []):
+            if SRA_ACCESSION_REGEX.match(accession) == None:
+                raise ValueError(f"-i '{accession}' is not an SRA run accession (e.g., SRR1234567)")
+            accessions.append(accession)
+        for accessionFile in (args.accessionFiles or []):
+            if not os.path.isfile(accessionFile):
+                raise FileNotFoundError(f"Accessions file (-f {accessionFile}) does not exist!")
+            accessions += read_sra_accessions(accessionFile, flag="-f")
+        duplicates = sorted({ a for a in accessions if accessions.count(a) > 1 })
+        if duplicates != []:
+            raise ValueError(f"Accession(s) {', '.join(duplicates)} are given more than once")
+        print(f"Found {len(accessions)} accession(s) to download")
+    args.accessions = accessions
+    
+    # Validate the output directory
+    if args.outputDir == "":
+        raise ValueError("--outdir must be given a non-empty value")

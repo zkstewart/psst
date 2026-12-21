@@ -265,6 +265,14 @@ VALIDATION_ERRORS = [
     (["qc", "library", "smudgeplot", "--outdir", ""], "--outdir must be given a non-empty value"),
     (["qc", "library", "smudgeplot", "--smudgeplot-mem", "8X"], "is not a valid PBS memory value"),
     (["qc", "library", "smudgeplot", "--tabulate-cpus", "0"], "--tabulate-cpus must be >= 1"),
+    # sra modes
+    (["sra", "download", "-i", "SRR1", "sample"], "-i 'sample' is not an SRA run accession"),
+    (["sra", "download", "-f", "{badsra}"], "Line 2 of -f file"),
+    (["sra", "download", "-f", "{sra}.missing"], "Accessions file (-f"),
+    (["sra", "download", "-i", "SRR22", "-f", "{sra}"], "Accession(s) SRR22 are given more than once"),
+    (["sra", "download", "--outdir", ""], "--outdir must be given a non-empty value"),
+    (["sra", "download", "--sratools", "{unpaired}"], "bin/prefetch not found in --sratools"),
+    (["sra", "download", "--mem", "8X"], "is not a valid PBS memory value"),
 ]
 
 @pytest.mark.parametrize("args,message", VALIDATION_ERRORS, ids=lambda x: " ".join(x) if isinstance(x, list) else None)
@@ -407,6 +415,18 @@ def test_qc_library_smudgeplot_sizes_job(inputs, tmp_path):
     (tmp_path / "out" / "ploidy_numbers.tsv").write_text("")
     result = run_psst(["qc", "library", "smudgeplot", "--outdir", "out", "--name", "again"], tmp_path, check=False)
     assert "already exists" in result.stderr
+
+def test_sra_download_sizes_job(inputs, tmp_path):
+    result = run_psst(["sra", "download", "-i", "ERR3", "DRR4", "-f", inputs["sra"]], tmp_path)
+    assert "Found 4 accession(s) to download" in result.stdout
+    text = open(tmp_path / "sra_download.sh").read()
+    assert "#PBS -J 1-4\n" in text and "ACCESSIONS=( ERR3 DRR4 SRR1 SRR22 )\n" in text
+    run_psst(["sra", "download", "-i", "SRR5", "--script", "one.sh"], tmp_path) # one accession needs no array
+    text = open(tmp_path / "one.sh").read()
+    assert "#PBS -J" not in text and "ACCESSIONS=( SRR5 )\n" in text
+    run_psst(["sra", "download", "--script", "none.sh"], tmp_path)
+    text = open(tmp_path / "none.sh").read()
+    assert "#PBS -J 1-@@numSamples@@\n" in text and "ACCESSIONS=( @@accessions@@ )\n" in text
 
 def test_qsub_chains_qc_kraken2_jobs(inputs, tmp_path, fake_qsub):
     env, logFile = fake_qsub

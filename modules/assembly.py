@@ -112,11 +112,13 @@ def braker_prefix(genomeFile):
     name = MASKED_REGEX.sub("", os.path.basename(genomeFile))
     return MASKED_REGEX.sub("", genome_name(name))
 
-def read_sra_accessions(sraFile):
+def read_sra_accessions(sraFile, flag="--sra"):
     '''
     Parameters:
         sraFile -- a string of a text file listing SRA accessions, one per line; blank lines
                    are ignored.
+        flag -- OPTIONAL; a string of the argument flag the file was given with, for errors;
+                default == '--sra'.
     Returns:
         accessions -- a list of the accession strings, in file order.
     '''
@@ -127,11 +129,11 @@ def read_sra_accessions(sraFile):
             if line == "":
                 continue
             if SRA_ACCESSION_REGEX.match(line) == None:
-                raise ValueError(f"Line {lineNum} of --sra file {sraFile} ('{line}') is not an SRA run " +
+                raise ValueError(f"Line {lineNum} of {flag} file {sraFile} ('{line}') is not an SRA run " +
                                  "accession (e.g., SRR1234567)")
             accessions.append(line)
     if accessions == []:
-        raise ValueError(f"--sra file {sraFile} lists no SRA accessions")
+        raise ValueError(f"{flag} file {sraFile} lists no SRA accessions")
     return accessions
 
 def check_rnaseq_ids(rnaseqIDs):

@@ -1,0 +1,7 @@
+#!/bin/bash
+# A stand-in for pigz, which records its arguments (one call per line, separated by '|') in
+# $STUB_DIR/pigz.log and gzips the files given after its -p option.
+set -e
+( IFS="|"; echo "$*" ) >> "${STUB_DIR}/pigz.log"
+shift 2 # -p <threads>
+gzip "$@"

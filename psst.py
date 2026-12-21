@@ -49,6 +49,8 @@ from modules.validation import \
     validate_qc, \
         validate_qc_library, \
             validate_qc_library_trim, validate_qc_library_fastqc, validate_qc_library_kraken2, validate_qc_library_smudgeplot, \
+    validate_sra, \
+        validate_sra_download, \
     validate_pbs_submission, validate_pbs_job, RPID_SHORTCUTS
 from modules.annotable import annotable_generate
 from modules.assembly import assembly_hifiasm, assembly_revcomp, assembly_scaffolding, assembly_braker3
@@ -60,8 +62,9 @@ from modules.clustering import clustering_mmseqs2, clustering_cdhit
 from modules.hic import hic_contacts
 from modules.pangenome import pangenome_create
 from modules.qc import qc_library_trim, qc_library_fastqc, qc_library_kraken2, qc_library_smudgeplot
+from modules.sra import sra_download
 from modules.mapping import map_short, map_giraffe, map_index_giraffe, map_index_bwa, map_index_salmon, map_index_star, map_rna_salmon, map_rna_star, map_nanopore
-from modules.locations import MMSEQS_DIR, VARSCRIPT_DIR, ANNOTARIUM_DIR, COMPLEASM_DIR, DORADO_DIR, BASESPACE_DIR, CDHIT_DIR, PAF2DOTPLOT_DIR, \
+from modules.locations import MMSEQS_DIR, VARSCRIPT_DIR, ANNOTARIUM_DIR, COMPLEASM_DIR, DORADO_DIR, BASESPACE_DIR, SRATOOLS_DIR, CDHIT_DIR, PAF2DOTPLOT_DIR, \
     THREEDDNA_DIR, PAIRTOOLS_CONDA_ENV, CACTUS_CONDA_ENV, READQC_CONDA_ENV, FASTQC_MODULE, KRAKEN2_CONDA_ENV, SMUDGEPLOT_CONDA_ENV, SALMON_DIR, STAR_MODULE, MINIMAP2_DIR, CHOPPER_DIR, VG_DIR, BRAKER3_SIF, \
     REFSEQ_PLANT_FASTA, UNIREF90_FASTA, IDMAPPING_FILE, OBO_FILE, BRAKER_PROTEINS_FASTA, KRAKEN2_DB, \
     REFERENCE_FASTA
@@ -1913,6 +1916,52 @@ def main():
                                walltime="00:10:00", mem="1G", cpus=1)
     add_pbs_submission_arguments(qcsmudgeparser)
     
+    # SRA subparser
+    sraparser = subparsers.add_parser("sra",
+                                      parents=[p],
+                                      add_help=False,
+                                      help="NCBI Sequence Read Archive (SRA) handling")
+    
+    subSraParsers = sraparser.add_subparsers(dest="sraMode",
+                                             required=True)
+    
+    # SRA > download mode
+    sradownloadparser = subSraParsers.add_parser("download",
+                                                 parents=[p],
+                                                 add_help=False,
+                                                 help="""Download SRA runs with prefetch and fasterq-dump as gzipped FASTQ
+                                                 (an array job with one subjob per accession)""")
+    sradownloadparser.set_defaults(func=sra_download, scriptSuffix="sra_download")
+    sradownloadparser.add_argument("-i", "--accessions", dest="accessions",
+                                   required=False,
+                                   nargs="+",
+                                   help="""Optionally, specify one or more SRA run accessions to download
+                                   (e.g., SRR1234567); default == none if -f is given, otherwise left as
+                                   a placeholder""",
+                                   default=None)
+    sradownloadparser.add_argument("-f", "--file", dest="accessionFiles",
+                                   required=False,
+                                   nargs="+",
+                                   help="""Optionally, specify one or more text files listing SRA run
+                                   accessions to download, one per line, in addition to any given
+                                   with -i""",
+                                   default=None)
+    sradownloadparser.add_argument("--outdir", dest="outputDir",
+                                   required=False,
+                                   help="""Optionally, specify the output directory, relative to the
+                                   directory the job is submitted from, where paired runs are written as
+                                   <accession>_1.fq.gz and <accession>_2.fq.gz, and single-end runs as
+                                   <accession>.fq.gz; default == '%(default)s'""",
+                                   default="sra_reads")
+    sradownloadparser.add_argument("--sratools", dest="sratoolsDir",
+                                   required=False,
+                                   action=UserSet,
+                                   help="""Optionally, specify the SRA Toolkit directory (containing
+                                   bin/prefetch); default == '%(default)s'""",
+                                   default=SRATOOLS_DIR)
+    add_pbs_arguments(sradownloadparser, jobName="sra_download",
+                      walltime="06:00:00", mem="8G", cpus=4)
+    
     check_reserved_dests(subParentParser)
     args = subParentParser.parse_args()
     if not hasattr(args, "userSet"): # only set by UserSet actions when they are used
@@ -1964,6 +2013,10 @@ def main():
         print("## psst.py - Quality control handling ##")
         validate_qc(args)
         qcmain(args)
+    if args.mode == "sra":
+        print("## psst.py - SRA handling ##")
+        validate_sra(args)
+        sramain(args)
     
     # Validate PBS arguments and write (+/- submit) the job script(s)
     if args.pbsMode != None:
@@ -2108,6 +2161,12 @@ def qcmain(args):
         if args.qcLibraryMode == "smudgeplot":
             print("## FastK and smudgeplot ploidy inference ##")
             validate_qc_library_smudgeplot(args)
+
+def sramain(args):
+    # Split into sub-mode-specific validation functions
+    if args.sraMode == "download":
+        print("## SRA run download ##")
+        validate_sra_download(args)
 
 if __name__ == "__main__":
     main()
