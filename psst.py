@@ -32,6 +32,8 @@ from modules.validation import \
         validate_bc_dorado, \
     validate_bs, \
         validate_bs_download, validate_bs_prepare, validate_bs_archive, \
+    validate_bi, \
+        validate_bi_cluster, \
     validate_c, \
         validate_c_short, validate_c_giraffe, validate_c_nanopore, validate_c_filter, \
     validate_cl, \
@@ -56,6 +58,7 @@ from modules.annotable import annotable_generate
 from modules.assembly import assembly_hifiasm, assembly_revcomp, assembly_scaffolding, assembly_braker3
 from modules.basecalling import basecalling_dorado
 from modules.basespace import basespace_download, basespace_prepare, basespace_archive
+from modules.binge import binge_cluster
 from modules.blast import blast_run_mmseqs2
 from modules.calling import call_variants, call_filter
 from modules.clustering import clustering_mmseqs2, clustering_cdhit
@@ -64,7 +67,7 @@ from modules.pangenome import pangenome_create
 from modules.qc import qc_library_trim, qc_library_fastqc, qc_library_kraken2, qc_library_smudgeplot
 from modules.sra import sra_download
 from modules.mapping import map_short, map_giraffe, map_index_giraffe, map_index_bwa, map_index_salmon, map_index_star, map_rna_salmon, map_rna_star, map_nanopore
-from modules.locations import MMSEQS_DIR, VARSCRIPT_DIR, ANNOTARIUM_DIR, COMPLEASM_DIR, DORADO_DIR, BASESPACE_DIR, SRATOOLS_DIR, CDHIT_DIR, PAF2DOTPLOT_DIR, \
+from modules.locations import MMSEQS_DIR, VARSCRIPT_DIR, ANNOTARIUM_DIR, COMPLEASM_DIR, DORADO_DIR, BASESPACE_DIR, BINGE_DIR, SRATOOLS_DIR, CDHIT_DIR, PAF2DOTPLOT_DIR, \
     THREEDDNA_DIR, PAIRTOOLS_CONDA_ENV, CACTUS_CONDA_ENV, READQC_CONDA_ENV, FASTQC_MODULE, KRAKEN2_CONDA_ENV, SMUDGEPLOT_CONDA_ENV, SALMON_DIR, STAR_MODULE, MINIMAP2_DIR, CHOPPER_DIR, VG_DIR, BRAKER3_SIF, \
     REFSEQ_PLANT_FASTA, UNIREF90_FASTA, IDMAPPING_FILE, OBO_FILE, BRAKER_PROTEINS_FASTA, KRAKEN2_DB, \
     REFERENCE_FASTA
@@ -926,6 +929,139 @@ def main():
     add_pbs_arguments(bsarchiveparser, jobName="tar",
                       walltime="12:00:00", mem="30G", cpus=1)
     
+    # BINge subparser
+    biparser = subparsers.add_parser("binge",
+                                     parents=[p],
+                                     add_help=False,
+                                     help="BINge gene clustering jobs")
+    
+    subBingeParsers = biparser.add_subparsers(dest="bingeMode",
+                                              required=True)
+    
+    # BINge > cluster mode
+    biclusterparser = subBingeParsers.add_parser("cluster",
+                                                 parents=[p],
+                                                 add_help=False,
+                                                 help="""Cluster gene sequences across species by their alignment
+                                                 to reference genomes with BINge""",
+                                                 description="""Runs BINge 'initialise' then 'cluster'. -i, --ig and
+                                                 --ix each take any mix of files and directories; directories are
+                                                 searched (but not their subdirectories) for files by suffix, which
+                                                 are paired by prefix (e.g., 'Busk.gff3' and 'Busk.fasta'). Files
+                                                 given individually are left out of the search. Suffixes also match
+                                                 gzipped files.""")
+    biclusterparser.set_defaults(func=binge_cluster, scriptSuffix="binge_cluster")
+    biclusterparser.add_argument("-i", "--input", dest="genomes",
+                                 required=False,
+                                 nargs="+",
+                                 metavar="GENOME",
+                                 help="""Optionally, specify the genomes to cluster against as
+                                 'annotation.gff3,genome.fasta' or 'genome.fasta' files, directories, or
+                                 'annotation directory,FASTA directory'; an annotation's sequences are also
+                                 clustered; default == left as a placeholder""",
+                                 default=None)
+    biclusterparser.add_argument("--ig", dest="annotated",
+                                 required=False,
+                                 nargs="+",
+                                 metavar="GENOME",
+                                 help="""Optionally, specify annotated genomes with sequences to cluster, but
+                                 which are not used as a reference, as 'annotation.gff3,genome.fasta' files,
+                                 directories, or 'annotation directory,FASTA directory'""",
+                                 default=[])
+    biclusterparser.add_argument("--ix", dest="transcripts",
+                                 required=False,
+                                 nargs="+",
+                                 metavar="FASTA",
+                                 help="""Optionally, specify transcripts to cluster as mRNA or CDS FASTA files,
+                                 'mrna.fasta,cds.fasta,protein.fasta' files, or directories of either""",
+                                 default=[])
+    biclusterparser.add_argument("--fastaSuffix", dest="fastaSuffixes",
+                                 required=False,
+                                 nargs="+",
+                                 metavar="SUFFIX",
+                                 help="""Optionally, specify the suffixes of FASTA files in directories;
+                                 default == %(default)s""",
+                                 default=[".fa", ".fasta", ".fas"])
+    biclusterparser.add_argument("--annotSuffix", dest="annotSuffixes",
+                                 required=False,
+                                 nargs="+",
+                                 metavar="SUFFIX",
+                                 help="""Optionally, specify the suffixes of GFF3 annotation files in directories;
+                                 default == %(default)s""",
+                                 default=[".gff", ".gff3"])
+    biclusterparser.add_argument("--trioSuffix", dest="trioSuffixes",
+                                 required=False,
+                                 nargs=3,
+                                 metavar=("MRNA", "CDS", "PROTEIN"),
+                                 help="""Optionally, specify the suffixes of mRNA, CDS and protein files in --ix
+                                 directories, which a --fastaSuffix can follow (e.g., '.cds.fasta');
+                                 default == %(default)s""",
+                                 default=[".mrna", ".cds", ".aa"])
+    biclusterparser.add_argument("--exclude", dest="exclude",
+                                 required=False,
+                                 nargs="+",
+                                 metavar="PATTERN",
+                                 help="""Optionally, specify quoted patterns of file names to ignore in
+                                 directories (e.g., '*.softmasked.fasta')""",
+                                 default=[])
+    biclusterparser.add_argument("--outdir", dest="outputDir",
+                                 required=False,
+                                 help="""Optionally, specify the BINge working directory, relative to the
+                                 directory the job is submitted from; the job resumes an existing one with the
+                                 same inputs; default == '%(default)s'""",
+                                 default="binge_results")
+    biclusterparser.add_argument("--identity", dest="identity",
+                                 required=False,
+                                 type=float,
+                                 help="""Optionally, specify the identity threshold for clustering sequences
+                                 which do not align to a genome; BINge suggests 0.98 within a species, 0.95 within
+                                 a genus, or 0.92 between genera; default == %(default)s""",
+                                 default=0.98)
+    biclusterparser.add_argument("--vote", dest="voteThreshold",
+                                 required=False,
+                                 type=float,
+                                 help="""Optionally, specify the clustering vote threshold, where lower values
+                                 (e.g., 0.5) give fewer, larger clusters; default == %(default)s""",
+                                 default=0.66)
+    biclusterparser.add_argument("--clusterer", dest="clusterer",
+                                 required=False,
+                                 choices=["mmseqs-cascade", "mmseqs-linclust"],
+                                 help="""Optionally, specify the algorithm for clustering sequences which do not
+                                 align to a genome; default == '%(default)s'""",
+                                 default="mmseqs-cascade")
+    biclusterparser.add_argument("--microbial", dest="microbial",
+                                 required=False,
+                                 action="store_true",
+                                 help="""Optionally, indicate that annotations are microbial, with CDS directly
+                                 under gene features""",
+                                 default=False)
+    biclusterparser.add_argument("--translation", dest="translationTable",
+                                 required=False,
+                                 type=int,
+                                 help="""Optionally, specify the NCBI translation table number;
+                                 default == %(default)s""",
+                                 default=1)
+    biclusterparser.add_argument("--conda", dest="condaEnv",
+                                 required=False,
+                                 help="""Optionally, specify a conda environment with BINge's dependencies;
+                                 default == none is activated, using python from your login environment""",
+                                 default="")
+    biclusterparser.add_argument("--binge", dest="bingeDir",
+                                 required=False,
+                                 action=UserSet,
+                                 help="""Optionally, specify the location of the BINge repository;
+                                 default == '%(default)s'""",
+                                 default=BINGE_DIR)
+    biclusterparser.add_argument("--gmap", dest="gmapDir",
+                                 required=False,
+                                 action=UserSet,
+                                 help="""Optionally, specify the directory containing the gmap and gmap_build
+                                 executables; default == found on the job's PATH""",
+                                 default="")
+    add_mmseqs_dir_argument(biclusterparser)
+    add_pbs_arguments(biclusterparser, jobName="binge_cluster",
+                      walltime="12:00:00", mem="50G", cpus=12)
+
     # Blast subparser
     bparser = subparsers.add_parser("blast",
                                     parents=[p],
@@ -1986,6 +2122,10 @@ def main():
         print("## psst.py - BaseSpace handling ##")
         validate_bs(args)
         bsmain(args)
+    if args.mode == "binge":
+        print("## psst.py - BINge handling ##")
+        validate_bi(args)
+        bimain(args)
     if args.mode == "blast":
         print("## psst.py - BLAST handling ##")
         validate_b(args)
@@ -2068,6 +2208,12 @@ def bsmain(args):
     if args.basespaceMode == "archive":
         print("## Archive downloaded reads ##")
         validate_bs_archive(args)
+
+def bimain(args):
+    # Split into sub-mode-specific validation functions
+    if args.bingeMode == "cluster":
+        print("## BINge sequence clustering ##")
+        validate_bi_cluster(args)
 
 def bmain(args):
     # Split into sub-mode-specific validation functions

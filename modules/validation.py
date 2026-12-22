@@ -15,6 +15,7 @@ import glob, os, re, shutil
 
 from .assembly import BRAKER_READS_SUFFIX_REGEX, RNASEQ_ID_REGEX, SRA_ACCESSION_REGEX, braker_prefix, check_rnaseq_ids, read_sra_accessions
 from .basecalling import DORADO_SCRIPTS
+from .binge import find_genomes, find_transcripts, is_fasta, is_protein
 from .calling import BAM_INDEX_SUFFIXES, get_bam_samples, get_vcf_samples
 from .mapping import BWA_INDEX_SUFFIXES, GIRAFFE_MAP_FILES, GIRAFFE_CALL_FILES
 from .pangenome import group_haplotypes, name_genomes, parse_seqfile, seqfile_name
@@ -31,6 +32,10 @@ MAX_WALLTIME_HOURS = 48
 # each sample, used to warn when --classify-walltime looks too short
 KRAKEN2_LOAD_MINUTES = 10
 KRAKEN2_SAMPLE_MINUTES = 3
+
+# Translation tables which NCBI has assigned
+NCBI_TRANSLATION_TABLES = [ t for t in range(1, 34) if t not in [7, 8, 17, 18, 19, 20] ]
+
 RPID_SHORTCUTS = CONFIG["rpid_shortcuts"]
 
 class DirectoryNotFoundError(Exception):
@@ -636,6 +641,113 @@ def validate_bs_archive(args):
         raise FormatError(f"-p '{args.prefix}' must not contain whitespace")
     if args.readsDir == "":
         raise ValueError("--readsdir must be given a non-empty value")
+
+def validate_bi(args):
+    '''
+    Validation for arguments common to all "binge" mode commands.
+    '''
+    pass # no specific validation needed for this mode
+
+def validate_bi_cluster(args):
+    '''
+    Validation for arguments used in "binge cluster" mode. Sets args.genomeInputs (None to
+    leave it as a placeholder), args.annotatedInputs and args.transcriptInputs to lists of
+    values for BINge's -i, --ig and --ix, after finding files within directories.
+    '''
+    # Validate the suffixes used to find files
+    for flag, suffixes in [("--fastaSuffix", args.fastaSuffixes), ("--annotSuffix", args.annotSuffixes),
+                           ("--trioSuffix", args.trioSuffixes)]:
+        if "" in suffixes:
+            raise ValueError(f"{flag} must be given non-empty values")
+        if len(set(suffixes)) != len(suffixes):
+            raise ValueError(f"{flag} was given the same suffix more than once")
+    
+    # Find input files
+    genomes, warnings = find_genomes(args.genomes or [], "-i", False, args.fastaSuffixes, args.annotSuffixes, args.exclude)
+    annotated, moreWarnings = find_genomes(args.annotated, "--ig", True, args.fastaSuffixes, args.annotSuffixes, args.exclude)
+    warnings += moreWarnings
+    transcripts, moreWarnings = find_transcripts(args.transcripts, "--ix", args.fastaSuffixes, args.annotSuffixes,
+                                                 args.trioSuffixes, args.exclude)
+    warnings += moreWarnings
+    
+    # Check that files are of the right type, swapping pairs given as 'FASTA,annotation'
+    for flag, pairs in [("-i", genomes), ("--ig", annotated)]:
+        for i, (annotFile, fastaFile) in enumerate(pairs):
+            if annotFile != None and is_fasta(annotFile) and not is_fasta(fastaFile):
+                annotFile, fastaFile = pairs[i] = (fastaFile, annotFile)
+            if annotFile != None and is_fasta(annotFile):
+                raise FormatError(f"{flag} annotation file '{annotFile}' is a FASTA file")
+            if not is_fasta(fastaFile):
+                raise FormatError(f"{flag} genome file '{fastaFile}' is not a FASTA file")
+    for files in transcripts:
+        for i, fastaFile in enumerate(files):
+            if not is_fasta(fastaFile):
+                raise FormatError(f"--ix file '{fastaFile}' is not a FASTA file")
+            if i < 2 and is_protein(fastaFile):
+                raise FormatError(f"--ix file '{fastaFile}' has protein sequences, but should be mRNA or CDS" +
+                                  ("; give trios in the order 'mrna,cds,protein'" if len(files) == 3 else ""))
+    
+    # Check for files given more than once, other than genomes with multiple --ig annotations
+    for flag, files in [("-i", [ f for _, f in genomes ]), ("--ig", [ a for a, _ in annotated ]),
+                        ("--ix", [ f for files in transcripts for f in files ])]:
+        realFiles = [ os.path.realpath(f) for f in files ]
+        duplicates = sorted(set([ f for f, r in zip(files, realFiles) if realFiles.count(r) > 1 ]))
+        if duplicates != []:
+            raise ValueError(f"File(s) were given more than once to {flag}, directly or within directories: {', '.join(duplicates)}")
+    seeded = set([ os.path.realpath(a) for a, _ in genomes if a != None ])
+    shared = [ a for a, _ in annotated if os.path.realpath(a) in seeded ]
+    if shared != []:
+        warnings.append("annotation(s) given to both -i and --ig will have their sequences clustered twice, since BINge " +
+                        f"also clusters those of -i: {', '.join(shared)}")
+    
+    # Format inputs as BINge takes them, and show them since they may have been found and paired
+    args.genomeInputs = [ ",".join([ f for f in pair if f != None ]) for pair in genomes ] if args.genomes != None else None
+    args.annotatedInputs = [ ",".join(pair) for pair in annotated ]
+    args.transcriptInputs = [ ",".join(files) for files in transcripts ]
+    for title, groups in [("Genomes to cluster against (-i)", genomes), ("Annotated genomes to cluster (--ig)", annotated),
+                          ("Transcripts to cluster (--ix)", transcripts)]:
+        if len(groups) == 0:
+            continue
+        print(f"# {title}: {len(groups)}")
+        for files in groups:
+            files = [ f for f in files if f != None ]
+            for file in files:
+                if "," in file:
+                    raise FormatError(f"'{file}' must not contain a comma, which BINge separates files with")
+            print("#   " + " + ".join(files) + (" (no annotation)" if groups is genomes and len(files) == 1 else ""))
+    for warning in warnings:
+        print(f"WARNING: {warning}")
+    if args.genomes != None and seeded == set() and annotated == [] and transcripts == []:
+        raise ValueError("There are no sequences to cluster; give --ig, --ix, or a genome with an annotation to -i")
+    
+    # Validate program locations
+    if args.condaEnv != "":
+        validate_conda_env(args)
+    validate_program_dir(args, "bingeDir", "BINge.py", "--binge")
+    validate_program_dir(args, "gmapDir", "gmap_build", "--gmap")
+    validate_program_dir(args, "mmseqsDir", "mmseqs", "--mmseqs")
+    
+    # Validate behavioural parameters
+    for value, flag in [(args.identity, "--identity"), (args.voteThreshold, "--vote")]:
+        if not 0 < value <= 1:
+            raise ValueError(f"{flag} must be greater than 0 and at most 1")
+    if args.translationTable not in NCBI_TRANSLATION_TABLES:
+        raise ValueError(f"--translation {args.translationTable} is not an NCBI translation table")
+    if args.microbial and args.translationTable == 1:
+        print("WARNING: --microbial was given with --translation 1, the standard code of eukaryotes; bacteria and " +
+              "archaea use 11")
+    
+    # Validate the output directory, which can be from a previous BINge run
+    if re.search(r"\s", os.path.abspath(args.outputDir)) != None or args.outputDir == "":
+        raise FormatError(f"--outdir '{os.path.abspath(args.outputDir) if args.outputDir else ''}' must be non-empty and " +
+                          "not contain whitespace, which BINge cannot handle")
+    if os.path.exists(args.outputDir):
+        contents = os.listdir(args.outputDir) if os.path.isdir(args.outputDir) else None
+        if contents == None or (contents != [] and "psst_inputs.txt" not in contents and "genomes" not in contents):
+            raise FileExistsError(f"--outdir {os.path.abspath(args.outputDir)} already exists and is not a BINge directory")
+        if contents != []:
+            print(f"WARNING: --outdir {os.path.abspath(args.outputDir)} already exists; the job will resume it if its " +
+                  "inputs are the same, or cluster it again if --identity or --vote differ")
 
 def validate_h(args):
     '''

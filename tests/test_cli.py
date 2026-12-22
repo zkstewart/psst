@@ -134,6 +134,12 @@ def inputs(tmp_path):
     files["seqfile"] = tmp_path / "seqfile.txt"
     files["seqfile"].write_text(f"A.1\t{files['genomes']}/A.hap1.fa\nref\t{files['genomes']}/ref.fa\n" +
                                 f"B.0\t{files['genomes']}/B.fa\n")
+    files["bingein"] = tmp_path / "bingein"
+    files["bingein"].mkdir()
+    gff3 = "chr1\t.\tgene\t1\t9\t.\t+\t.\tID=g\n"
+    for name, text in [("A.fa", ">c\nACGT\n"), ("A.gff3", gff3), ("B.fa", ">c\nACGT\n"), ("B.x.gff3", gff3),
+                       ("pep.aa", ">p\nMELP\n"), ("a,b.fa", ">c\nACGT\n")]:
+        (files["bingein"] / name).write_text(text)
     files["sra"] = tmp_path / "sra.txt"
     files["sra"].write_text("SRR1\nSRR22\n")
     files["badsra"] = tmp_path / "badsra.txt"
@@ -174,6 +180,26 @@ VALIDATION_ERRORS = [
     (["assembly", "braker3", "-p", "a/b"], "-p 'a/b' may only contain"),
     (["assembly", "braker3", "--lineage", ""], "--lineage must be given a non-empty value"),
     (["assembly", "braker3", "--outdir", "{braker}"], "already exists from a previous BRAKER3 run"),
+    # binge modes
+    (["binge", "cluster", "-i", "{bingein}/missing.fa"], "-i file '"),
+    (["binge", "cluster", "-i", "{bingein}/A.gff3,{bingein}/A.fa,{bingein}/B.fa"], "must be a directory or 'annotation.gff3,genome.fasta'"),
+    (["binge", "cluster", "-i", "{bingein}/A.fa,{bingein}/B.fa"], "is a FASTA file"),
+    (["binge", "cluster", "-i", "{bingein}/A.gff3,{bingein}/B.x.gff3"], "is not a FASTA file"),
+    (["binge", "cluster", "-i", "{bingein}/B.fa"], "There are no sequences to cluster"),
+    (["binge", "cluster", "-i", "{bingein}", "--exclude", "a,b*", "--ix", "{bingein}/a,b.fa"], "'mrna.fasta,cds.fasta,protein.fasta'"),
+    (["binge", "cluster", "-i", "{bingein}"], "must not contain a comma"),
+    (["binge", "cluster", "-i", "{bingein}/A.gff3", "{bingein}/A.fa"], "given more than once to -i"),
+    (["binge", "cluster", "--ig", "{bingein}/B.x.gff3"], "has no FASTA of the same prefix"),
+    (["binge", "cluster", "--ix", "{bingein}/pep.aa"], "has protein sequences"),
+    (["binge", "cluster", "--ix", "{reads}"], "No transcript FASTA files were found"),
+    (["binge", "cluster", "--fastaSuffix", ""], "--fastaSuffix must be given non-empty values"),
+    (["binge", "cluster", "--identity", "1.5"], "--identity must be greater than 0 and at most 1"),
+    (["binge", "cluster", "--vote", "0"], "--vote must be greater than 0 and at most 1"),
+    (["binge", "cluster", "--translation", "7"], "is not an NCBI translation table"),
+    (["binge", "cluster", "--outdir", "{reads}"], "already exists and is not a BINge directory"),
+    (["binge", "cluster", "--outdir", "a b"], "not contain whitespace"),
+    (["binge", "cluster", "--binge", "{unpaired}"], "BINge.py not found in --binge"),
+    (["binge", "cluster", "--gmap", "{unpaired}"], "gmap_build not found in --gmap"),
     # call modes
     (["call", "short", "-r", "{nofai}"], "is not indexed; run 'samtools faidx'"),
     (["call", "short", "-r", "{genome}", "-b", "{reads}"], "No BAM files ending with '.sorted.md.bam'"),
@@ -285,6 +311,9 @@ def test_validation_error(args, message, inputs, tmp_path):
     assert written_scripts(str(workDir)) == [] # nothing is written on error
 
 VALIDATION_WARNINGS = [
+    (["binge", "cluster", "-i", "{bingein}", "--exclude", "a,b*"], "without a FASTA of the same prefix, which will not be used: B.x.gff3"),
+    (["binge", "cluster", "-i", "{bingein}/A.gff3", "--ig", "{bingein}/A.gff3"], "will have their sequences clustered twice"),
+    (["binge", "cluster", "--microbial"], "bacteria and archaea use 11"),
     (["assembly", "revcomp", "--phase", "{tmp}/nowhere", "--afterok", "1.pbs"], "the --afterok job(s) must create it"),
     (["call", "short", "-b", "{unindexed}", "--afterok", "1.pbs"], "are not indexed yet"),
     (["call", "short", "-b", "{tmp}/nowhere", "--afterok", "1.pbs"], "the --afterok job(s) must create them"),
